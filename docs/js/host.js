@@ -7,6 +7,7 @@ class HostGame {
     this.hostId = hostId;
     this.players = [];
     this.phase = 'lobby';
+    this.gameId = null;
     this.round = 0;
     this.winner = null;
     this.config = { detective: false, timer: 90 };
@@ -47,6 +48,7 @@ class HostGame {
       id, name, conn: null, connected: true, alive: true, role: null,
       avatar: this.randInt(3) + 1, nightVote: null, dayVote: null,
       checked: false, checkTarget: null, mission: null, missionDone: false,
+      item: null, checksUsed: 0,
     });
     this.addLog(`${name} xonani yaratdi.`, 'system');
   }
@@ -57,6 +59,7 @@ class HostGame {
       type: 'state',
       code: this.code,
       baseUrl: location.origin + location.pathname,
+      gameId: this.gameId,
       phase: this.phase,
       round: this.round,
       hostId: this.hostId,
@@ -68,6 +71,7 @@ class HostGame {
         alive: viewer.alive, nightVote: viewer.nightVote, dayVote: viewer.dayVote,
         checked: viewer.checked, checkTarget: viewer.checkTarget,
         mission: viewer.mission || null, missionDone: !!viewer.missionDone,
+        item: viewer.item || null, checksUsed: viewer.checksUsed || 0,
       } : null,
       players: this.players.map((p) => {
         const showRole =
@@ -86,6 +90,7 @@ class HostGame {
           isHost: p.id === this.hostId, role: showRole ? p.role : null, myAction,
           mission: this.phase === 'result' ? p.mission : null,
           missionDone: this.phase === 'result' ? !!p.missionDone : null,
+          item: p.item || null,
         };
       }),
       log: this.log.slice(-40),
@@ -159,7 +164,9 @@ class HostGame {
   resolveNight() {
     if (this.phase !== 'night') return;
     this.stopTimer();
-    const votes = this.players.filter((p) => p.alive && p.role === 'mafia' && p.nightVote).map((p) => p.nightVote);
+    const votes = this.players
+      .filter((p) => p.alive && p.role === 'mafia' && p.nightVote)
+      .flatMap((p) => (p.item === 'knife' ? [p.nightVote, p.nightVote] : [p.nightVote]));
     if (votes.length) {
       const victim = this.players.find((p) => p.id === this.pickByVotes(votes) && p.alive);
       if (victim) {
@@ -208,7 +215,7 @@ class HostGame {
     this.round += 1;
     this.phase = 'night';
     for (const p of this.players) {
-      p.nightVote = null; p.checked = false; p.checkTarget = null;
+      p.nightVote = null; p.checked = false; p.checkTarget = null; p.checksUsed = 0;
     }
     this.addLog(`🌙 ${this.round}-tur: shahar uxlamoqda.`, 'phase');
     this.startTimer(this.config.timer);
@@ -219,7 +226,7 @@ class HostGame {
     const mafia = this.players.filter((p) => p.alive && p.role === 'mafia');
     if (!mafia.every((p) => p.nightVote)) return false;
     const detective = this.players.find((p) => p.alive && p.role === 'detective');
-    if (detective && !detective.checked) return false;
+    if (detective && detective.checksUsed < (detective.item === 'lens' ? 2 : 1)) return false;
     return true;
   }
 
@@ -243,6 +250,7 @@ class HostGame {
     for (const p of this.players) {
       p.mission = this.missionText(p.role);
       p.missionDone = false;
+      p.checksUsed = 0;
     }
   }
 
@@ -275,7 +283,9 @@ class HostGame {
       id, name, conn, connected: true, alive: true, role: null,
       avatar: this.randInt(3) + 1, nightVote: null, dayVote: null,
       checked: false, checkTarget: null, mission: null, missionDone: false,
+      item: null, checksUsed: 0,
     };
+    player.item = msg.item || null;
     this.players.push(player);
     conn.meta = { playerId: id };
     this.addLog(`${name} xonaga qo'shildi.`, 'info');
@@ -302,6 +312,11 @@ class HostGame {
     const conn = player.conn;
 
     switch (msg.type) {
+      case 'equip': {
+        player.item = typeof msg.item === 'string' ? msg.item.slice(0, 24) : null;
+        this.broadcast();
+        break;
+      }
       case 'config': {
         if (this.phase !== 'lobby' || playerId !== this.hostId) return;
         if (typeof msg.detective === 'boolean') this.config.detective = msg.detective;
@@ -313,6 +328,7 @@ class HostGame {
         if (this.phase !== 'lobby' || playerId !== this.hostId) return;
         if (this.players.length < 6) return this.fail(conn, 'Kamida 6 kishi kerak.');
         if (this.players.length > 10) return this.fail(conn, 'Maksimum 10 kishi.');
+        this.gameId = HostGame.uid();
         this.assignRoles();
         this.phase = 'night';
         this.round = 1;
@@ -333,8 +349,10 @@ class HostGame {
           player.nightVote = target.id;
         } else {
           if (player.role !== 'detective') return this.fail(conn, 'Faqat komissar tekshira oladi.');
-          if (!target || player.checked) return this.fail(conn, 'Noto\'g\'ri nishon.');
+          const limit = player.item === 'lens' ? 2 : 1;
+          if (!target || player.checksUsed >= limit) return this.fail(conn, 'Noto\'g\'ri nishon.');
           player.checked = true;
+          player.checksUsed += 1;
           player.checkTarget = target.id;
           let revealText = `${target.name} — ${this.roleLabel(target.role)}`;
           if (target.role === 'mafia') {
@@ -366,12 +384,13 @@ class HostGame {
         if (this.phase !== 'result' || playerId !== this.hostId) return;
         this.stopTimer();
         this.phase = 'lobby';
+        this.gameId = null;
         this.round = 0;
         this.winner = null;
         for (const p of this.players) {
           p.role = null; p.alive = true; p.avatar = this.randInt(3) + 1;
           p.nightVote = null; p.dayVote = null; p.checked = false; p.checkTarget = null;
-          p.mission = null; p.missionDone = false;
+          p.mission = null; p.missionDone = false; p.checksUsed = 0;
         }
         this.log = [{ id: HostGame.uid(), text: 'Yangi o\'yin boshlanishiga tayyorgarlik.', kind: 'system', time: Date.now() }];
         this.broadcast();

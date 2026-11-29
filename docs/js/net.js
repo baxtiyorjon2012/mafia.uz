@@ -64,7 +64,7 @@ class GameNet {
     return true;
   }
 
-  async join(code, name, id) {
+  async join(code, name, id, item) {
     this.roomCode = code;
     await this.openPeer(GameNet.playerId(code, id));
     this.isHost = false;
@@ -80,7 +80,7 @@ class GameNet {
         if (settled) return;
         settled = true;
         clearTimeout(timer);
-        this.conn.send({ type: 'join', code, name, id });
+        this.conn.send({ type: 'join', code, name, id, item: item || null });
         resolve(true);
       });
       this.conn.on('data', (data) => {

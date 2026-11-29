@@ -366,6 +366,27 @@ body[data-phase="day"] .sun { opacity: 1; transform: scale(1); }
 .mission.done span { color: #7be08a; }
 .result-role .mission-mini { display: block; margin-top: 4px; font-size: 10px; color: #8e7a7a; line-height: 1.3; }
 .result-role .mission-mini.done { color: #7be08a; }
+
+.wallet { margin: 12px 0 4px; font-size: 13px; letter-spacing: 0.1em; color: #d8baba; }
+.wallet b { color: #ff6a6a; font-size: 16px; }
+.wallet-inline { font-size: 12px; color: #d8baba; margin: 8px 12px 0 0; }
+.wallet-inline b { color: #ff6a6a; }
+.lobby-head { align-items: center; }
+.shop { margin-top: 14px; border-top: 1px solid rgba(140, 30, 30, 0.4); padding-top: 12px; }
+.shop .section-title { font-size: 13px; margin-bottom: 8px; }
+.shop-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.shop-item { position: relative; padding: 9px 8px; text-align: center; background: rgba(20, 8, 8, 0.6); border: 1px solid rgba(140, 30, 30, 0.4); border-radius: 4px; }
+.shop-item.equipped { border-color: rgba(120, 220, 130, 0.6); box-shadow: 0 0 12px rgba(60, 160, 70, 0.25); }
+.shop-icon { font-size: 24px; line-height: 1; }
+.shop-item b { display: block; margin-top: 4px; font-size: 11px; color: #f0dcdc; }
+.shop-item small { display: block; min-height: 26px; margin: 3px 0 6px; font-size: 10px; color: #a89090; line-height: 1.3; }
+.shop-item button { width: 100%; margin-top: 4px; padding: 5px 4px; font-size: 10px; letter-spacing: 0.08em; cursor: pointer; color: #ffdcdc; background: rgba(120, 10, 10, 0.65); border: 1px solid rgba(190, 40, 40, 0.6); border-radius: 2px; }
+.shop-item button:disabled { opacity: 0.4; cursor: default; }
+.item-badge { position: absolute; top: -6px; right: -6px; font-size: 16px; line-height: 1; filter: drop-shadow(0 0 5px rgba(255, 80, 80, 0.7)); }
+.avatar, .v-avatar, .result-avatar { position: relative; display: inline-block; }
+.v-avatar .item-badge, .result-avatar .item-badge { font-size: 13px; top: -4px; right: -4px; }
+.equipped-line { margin-top: 7px; font-size: 11px; color: #9fd8a8; letter-spacing: 0.08em; }
+.reward-line { margin: 8px 0; font-size: 14px; color: #ffcf6b; letter-spacing: 0.08em; }
 .role-card p { margin: 0; font-size: 13px; color: #b9a3a3; line-height: 1.5; }
 .role-card.mafia { border-color: #e01818; background: radial-gradient(ellipse at 50% -20%, rgba(190, 0, 0, 0.55), rgba(10, 2, 3, 0.95) 70%); }
 .role-card.civilian h2 { color: #d8caca; }

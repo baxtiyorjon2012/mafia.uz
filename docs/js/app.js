@@ -29,6 +29,73 @@
     return roleImage(p.role, p.avatar);
   }
 
+  const SHOP_ITEMS = [
+    { id: 'tophat', name: 'Qonli shlyapa', icon: '🎩', price: 100, desc: 'Qiyofangizga shlyapa qo\'yadi' },
+    { id: 'farmerhat', name: 'Fermer shlyapasi', icon: '👒', price: 80, desc: 'Oddiy aholi ko\'rinishi' },
+    { id: 'lens', name: 'Detektiv linzasi', icon: '🔍', price: 150, desc: 'Komissar kechasi 2 marta tekshiradi' },
+    { id: 'knife', name: 'Pichoq qin', icon: '🔪', price: 130, desc: 'Mafiya ovozi 2 barobar hisoblanadi' },
+  ];
+
+  function wallet() {
+    return Number(localStorage.getItem('mafia-coins') || 0);
+  }
+
+  function ownedItems() {
+    try { return JSON.parse(localStorage.getItem('mafia-items') || '[]'); } catch { return []; }
+  }
+
+  function equippedItem() {
+    return localStorage.getItem('mafia-equipped') || null;
+  }
+
+  function itemIcon(id) {
+    const it = SHOP_ITEMS.find((x) => x.id === id);
+    return it ? it.icon : '';
+  }
+
+  function itemBadge(item) {
+    return item ? '<span class="item-badge">' + itemIcon(item) + '</span>' : '';
+  }
+
+  function renderWallet() {
+    ['wallet-home', 'wallet-lobby', 'wallet-game', 'wallet-shop'].forEach((id) => {
+      const el = $(id);
+      if (el) el.textContent = wallet();
+    });
+  }
+
+  function renderShop() {
+    const box = $('shop-items');
+    if (!box) return;
+    const owned = ownedItems();
+    const eq = equippedItem();
+    box.innerHTML = SHOP_ITEMS.map((it) => {
+      const have = owned.includes(it.id);
+      return '<div class="shop-item' + (eq === it.id ? ' equipped' : '') + '">' +
+        '<div class="shop-icon">' + it.icon + '</div>' +
+        '<b>' + it.name + '</b><small>' + it.desc + '</small>' +
+        '<button data-buy="' + it.id + '"' + (have || wallet() < it.price ? ' disabled' : '') + '>' + it.price + ' 🩸 OLISH</button>' +
+        '<button data-equip="' + it.id + '"' + (!have ? ' disabled' : '') + '>' + (eq === it.id ? 'TAQILDI' : 'TAQISH') + '</button>' +
+        '</div>';
+    }).join('');
+  }
+
+  function rewardInfo() {
+    if (!state || state.phase !== 'result') return 0;
+    const gid = state.gameId || (state.code + '-' + state.round);
+    const key = 'mafia-reward-' + gid;
+    const stored = localStorage.getItem(key);
+    if (stored !== null) return Number(stored) || 0;
+    const you = state.you || {};
+    const teamWin = you.role === 'mafia' ? state.winner === 'mafia' : state.winner === 'city';
+    const earned = (teamWin ? 100 : 0) + (you.missionDone ? 50 : 0) + (you.alive ? 20 : 0);
+    localStorage.setItem(key, String(earned));
+    localStorage.setItem('mafia-coins', String(wallet() + earned));
+    renderWallet();
+    renderShop();
+    return earned;
+  }
+
   let net = null;
   let hostGame = null;
   let state = null;
@@ -203,6 +270,8 @@
       renderGame();
     }
     updateVoiceDock();
+    renderWallet();
+    renderShop();
   }
 
   function renderLobby() {
@@ -219,7 +288,7 @@
         (p) =>
           '<div class="player-tile' + (p.isHost ? ' host' : '') + (p.connected ? '' : ' offline') + '">' +
           (p.isHost ? '<span class="crown">👑</span>' : '') +
-          '<span class="avatar"><img class="avatar-img" src="' + roleImage(null, p.avatar) + '" alt=""></span>' +
+          '<span class="avatar"><img class="avatar-img" src="' + roleImage(null, p.avatar) + '" alt="">' + itemBadge(p.item) + '</span>' +
           '<span class="name">' + escapeHtml(p.name) + '</span><br>' +
           '<span class="tag">' + (p.connected ? 'TAYYOR' : 'UZILDI') + '</span></div>'
       )
@@ -258,7 +327,7 @@
         const roleTxt = p.role ? roleName(p.role) : '???';
         return (
           '<div class="player-row' + (p.id === myId ? ' me' : '') + (p.alive ? '' : ' dead') + '">' +
-          '<span class="avatar"><img class="avatar-img" src="' + imageFor(p) + '" alt=""></span>' +
+          '<span class="avatar"><img class="avatar-img" src="' + imageFor(p) + '" alt="">' + itemBadge(p.item) + '</span>' +
           '<span class="info"><span class="name">' + escapeHtml(p.name) + (p.isHost ? ' 👑' : '') + '</span>' +
           '<span class="role' + roleCls + '">' + roleTxt + '</span></span>' +
           '<span class="status">' + (p.alive ? (p.connected ? '🩸' : '⚠️') : '⚰️') + '</span></div>'
@@ -283,7 +352,10 @@
       '<img class="role-img" src="' + roleImage(role, avatar) + '" alt="">' +
       '<h2>' + info.title + '</h2>' +
       (info.you ? '<div class="you-are">' + info.you + '</div>' : '') +
-      '<p>' + info.desc + '</p>' + mission + '</div>'
+      '<p>' + info.desc + '</p>' + mission +
+      (you && you.item ? '<div class="equipped-line">' + itemIcon(you.item) + ' ' +
+        escapeHtml((SHOP_ITEMS.find((x) => x.id === you.item) || {}).name || '') + '</div>' : '') +
+      '</div>'
     );
   }
 
@@ -307,7 +379,7 @@
       if (role === 'mafia' && !you.nightVote) {
         const targets = state.players.filter((p) => p.alive && p.role !== 'mafia');
         panel.innerHTML = votePanel('NISHONNI TANLANG — KIM O\'LDIRILSIN?', targets, 'nightVote');
-      } else if (role === 'detective' && !you.checked) {
+      } else if (role === 'detective' && you.checksUsed < (you.item === 'lens' ? 2 : 1)) {
         const targets = state.players.filter((p) => p.alive && p.id !== myId);
         panel.innerHTML = votePanel('KIMNING ROLINI TEKSHIRASIZ?', targets, 'detectiveCheck');
       } else if (role === 'civilian') {
@@ -335,7 +407,7 @@
           (p) =>
             '<button class="vote-btn' + (p.role === 'mafia' ? ' target-mafia' : '') +
             '" data-type="' + type + '" data-id="' + p.id + '">' +
-            '<img class="v-avatar-img" src="' + roleImage(p.role, p.avatar) + '" alt="">' +
+            '<span class="v-avatar"><img class="v-avatar-img" src="' + roleImage(p.role, p.avatar) + '" alt="">' + itemBadge(p.item) + '</span>' +
             escapeHtml(p.name) + '</button>'
         )
         .join('') +
@@ -366,12 +438,14 @@
     $('result-sub').textContent = mafiaWon
       ? 'Qon shaharni bo\'ysundirdi. Yashirin dushmanlar tirik qoldi.'
       : 'Barcha qotillar topildi. Shahar yana nafas oladi.';
+    const earned = rewardInfo();
+    $('reward-line').textContent = '🩸 +' + earned + ' qon tangasi | Jami: ' + wallet();
 
     $('result-roles').innerHTML = state.players
       .map(
         (p) =>
           '<div class="result-role' + (p.alive ? '' : ' dead') + '">' +
-          '<img class="result-img" src="' + imageFor(p) + '" alt="">' +
+          '<span class="result-avatar"><img class="result-img" src="' + imageFor(p) + '" alt="">' + itemBadge(p.item) + '</span>' +
           '<span class="who">' + escapeHtml(p.name) + '</span>' +
           '<span class="role-' + p.role + '">' + roleName(p.role) + '</span>' +
           (p.mission ? '<span class="mission-mini' + (p.missionDone ? ' done' : '') + '">' +
@@ -416,6 +490,7 @@
       await net.host(code);
       hostGame = new HostGame(code, id);
       hostGame.addHostPlayer(name, id);
+      hostGame.players[0].item = equippedItem();
       myId = id;
       roomCode = code;
       handleMessage({ type: 'joined', id, code });
@@ -452,7 +527,7 @@
     $('home-error').textContent = 'Xonaga ulanish...';
     try {
       const id = GameNet.uid();
-      await net.join(code, name, id);
+      await net.join(code, name, id, equippedItem());
       roomCode = code;
     } catch (err) {
       $('home-error').textContent = err && err.message ? err.message : 'Xonaga ulanib bo\'lmadi.';
@@ -531,6 +606,30 @@
   }, 500);
 
   /* ---------- START ---------- */
+
+  $('shop-items').addEventListener('click', (e) => {
+    const buy = e.target.dataset.buy;
+    if (buy) {
+      const it = SHOP_ITEMS.find((x) => x.id === buy);
+      if (!it || ownedItems().includes(buy) || wallet() < it.price) return;
+      localStorage.setItem('mafia-coins', String(wallet() - it.price));
+      localStorage.setItem('mafia-items', JSON.stringify([...ownedItems(), buy]));
+      localStorage.setItem('mafia-equipped', buy);
+      if (net && (state || myId)) send({ type: 'equip', item: buy });
+      renderWallet();
+      renderShop();
+      return;
+    }
+    const eq = e.target.dataset.equip;
+    if (eq && ownedItems().includes(eq)) {
+      localStorage.setItem('mafia-equipped', eq);
+      if (net && (state || myId)) send({ type: 'equip', item: eq });
+      renderShop();
+    }
+  });
+
+  renderWallet();
+  renderShop();
 
   net = new GameNet({
     onGuest,

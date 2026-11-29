@@ -14,6 +14,8 @@ GitHub Pages faqat statik fayllarni xizmat qilgani uchun o'yin mantig'i xona ega
 - 6–10 o'yinchi chegarasi, xona egasi (host) boshqaruvi
 - Yashirin rollar: mafiya (2 yoki 3), tinch fuqaro, ixtiyoriy komissar
 - Har o'yinchiga **maxfiy missiya** (rolga qarab) va yakunda bajarilish holati (`✅`/`❌`)
+- **Qon tangalari**: o'yin yakunida hisoblanadi (g'alaba +100, missiya +50, tirik qolish +20), brauzerda saqlanadi
+- **Do'kon**: shlyapalar va yordamchi asboblar (detektiv linzasi — 2 tekshiruv, pichoq qin — mafiya ovozi ×2)
 - Kecha (yashirin o'ldirish / tekshirish) va kunduz (ovoz berish) fazalari
 - Faza taymeri va host tomonidan majburiy yakunlash
 - G'alaba shartlari: barcha mafiyalar tutulsa — shahar; mafiyalar soni tinchlarga teng bo'lsa — mafiya

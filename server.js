@@ -16,7 +16,7 @@ const ROLE_LABEL = {
 };
 
 const app = express();
-app.use(express.static(path.join(__dirname, 'public')));
+app.use(express.static(path.join(__dirname, 'docs')));
 app.get('/peerjs/peerjs.min.js', (req, res) => {
   res.sendFile(path.join(__dirname, 'node_modules', 'peerjs', 'dist', 'peerjs.min.js'));
 });

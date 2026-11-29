@@ -6,7 +6,7 @@
 
 **https://baxtiyorjon2012.github.io/mafia.uz/**
 
-GitHub Pages faqat statik fayllarni xizmat qilgani uchun o'yin mantig'i xona egasining brauzerida ishlaydi (`public/js/host.js`), o'yinchilar bilan aloqa PeerJS DataChannel orqali yuboriladi. Xona egasi o'yin davomida sahifani ochiq tutishi kerak. Taklif havolasi avtomatik ravishda `https://baxtiyorjon2012.github.io/mafia.uz/?room=XXXXXX` ko'rinishida yaratiladi.
+GitHub Pages faqat statik fayllarni xizmat qilgani uchun o'yin mantig'i xona egasining brauzerida ishlaydi (`docs/js/host.js`), o'yinchilar bilan aloqa PeerJS DataChannel orqali yuboriladi. Xona egasi o'yin davomida sahifani ochiq tutishi kerak. Taklif havolasi avtomatik ravishda `https://baxtiyorjon2012.github.io/mafia.uz/?room=XXXXXX` ko'rinishida yaratiladi.
 
 ## Xususiyatlar
 
@@ -56,12 +56,12 @@ Ovoz uchun PeerJS ning bepul cloud signaling serveri ishlatiladi. Qattiq korpora
 
 ```
 server.js                  WebSocket o'yin serveri (lokal/Node host uchun)
-public/index.html          Barcha ekranlar
-public/css/horror.css      Qonli/qo'rqinchli dizayn
-public/js/host.js          Xona egasi brauzeridagi o'yin mantig'i (GitHub Pages)
-public/js/net.js           PeerJS DataChannel tarmog'i (GitHub Pages)
-public/js/app.js           UI va tarmoq mijozi
-public/js/voice.js         PeerJS ovozli chat
+docs/index.html          Barcha ekranlar
+docs/css/horror.css      Qonli/qo'rqinchli dizayn
+docs/js/host.js          Xona egasi brauzeridagi o'yin mantig'i (GitHub Pages)
+docs/js/net.js           PeerJS DataChannel tarmog'i (GitHub Pages)
+docs/js/app.js           UI va tarmoq mijozi
+docs/js/voice.js         PeerJS ovozli chat
 ```
 
 ## Qoidalar

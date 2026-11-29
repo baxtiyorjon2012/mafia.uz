@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: mafiya-uz
+    env: node
+    plan: free
+    region: singapore
+    buildCommand: npm install
+    startCommand: npm start
+    envVars:
+      - key: PUBLIC_URL
+        value: https://mafia.uz
+      - key: NODE_VERSION
+        value: "20"

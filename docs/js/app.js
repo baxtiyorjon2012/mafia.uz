@@ -60,7 +60,9 @@
       if (payload.type === 'detectiveCheck' && state.you && state.you.checkTarget) {
         const target = hostGame.players.find((p) => p.id === state.you.checkTarget);
         $('reveal-title').textContent = 'Komissar tekshiruvi';
-        $('reveal-text').textContent = target ? target.name + ' — ' + roleName(target.role) : '';
+        $('reveal-text').textContent = target
+          ? target.name + ' — ' + roleName(target.role) + (target.role === 'mafia' ? ' | 🎯 Missiya bajarildi' : '')
+          : '';
         $('reveal').classList.remove('hidden');
       }
       return true;
@@ -248,7 +250,7 @@
     $('btn-skip').classList.toggle('hidden', state.hostId !== myId || state.phase === 'result');
 
     const me = state.players.find((p) => p.id === myId);
-    $('role-card').outerHTML = roleCardHtml(me ? me.role : null, me ? me.avatar : 1);
+    $('role-card').outerHTML = roleCardHtml(me ? me.role : null, me ? me.avatar : 1, state.you);
 
     $('game-players').innerHTML = state.players
       .map((p) => {
@@ -269,14 +271,19 @@
     renderResult();
   }
 
-  function roleCardHtml(role, avatar) {
+  function roleCardHtml(role, avatar, you) {
     const info = ROLE_INFO[role] || { title: '???', you: '', desc: 'Rol hali tayinlanmadi.', cls: '' };
+    const mission = you && you.mission
+      ? '<div class="mission' + (you.missionDone ? ' done' : '') + '">' +
+        '<b>MAXFIY MISSIYA:</b> ' + escapeHtml(you.mission) +
+        '<span>' + (you.missionDone ? '✅ BAJARILDI' : '⏳ JARAYONDA') + '</span></div>'
+      : '';
     return (
       '<div id="role-card" class="role-card ' + info.cls + '">' +
       '<img class="role-img" src="' + roleImage(role, avatar) + '" alt="">' +
       '<h2>' + info.title + '</h2>' +
       (info.you ? '<div class="you-are">' + info.you + '</div>' : '') +
-      '<p>' + info.desc + '</p></div>'
+      '<p>' + info.desc + '</p>' + mission + '</div>'
     );
   }
 
@@ -366,7 +373,10 @@
           '<div class="result-role' + (p.alive ? '' : ' dead') + '">' +
           '<img class="result-img" src="' + imageFor(p) + '" alt="">' +
           '<span class="who">' + escapeHtml(p.name) + '</span>' +
-          '<span class="role-' + p.role + '">' + roleName(p.role) + '</span></div>'
+          '<span class="role-' + p.role + '">' + roleName(p.role) + '</span>' +
+          (p.mission ? '<span class="mission-mini' + (p.missionDone ? ' done' : '') + '">' +
+            escapeHtml(p.mission) + ' ' + (p.missionDone ? '✅' : '❌') + '</span>' : '') +
+          '</div>'
       )
       .join('');
 

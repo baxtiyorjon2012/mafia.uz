@@ -13,6 +13,7 @@ GitHub Pages faqat statik fayllarni xizmat qilgani uchun o'yin mantig'i xona ega
 - Xona yaratish (6 belgili kod) va havola orqali qo'shilish (`?room=XXXXXX`)
 - 6–10 o'yinchi chegarasi, xona egasi (host) boshqaruvi
 - Yashirin rollar: mafiya (2 yoki 3), tinch fuqaro, ixtiyoriy komissar
+- Har o'yinchiga **maxfiy missiya** (rolga qarab) va yakunda bajarilish holati (`✅`/`❌`)
 - Kecha (yashirin o'ldirish / tekshirish) va kunduz (ovoz berish) fazalari
 - Faza taymeri va host tomonidan majburiy yakunlash
 - G'alaba shartlari: barcha mafiyalar tutulsa — shahar; mafiyalar soni tinchlarga teng bo'lsa — mafiya

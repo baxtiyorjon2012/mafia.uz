@@ -46,7 +46,7 @@ class HostGame {
     this.players.push({
       id, name, conn: null, connected: true, alive: true, role: null,
       avatar: this.randInt(3) + 1, nightVote: null, dayVote: null,
-      checked: false, checkTarget: null,
+      checked: false, checkTarget: null, mission: null, missionDone: false,
     });
     this.addLog(`${name} xonani yaratdi.`, 'system');
   }
@@ -67,6 +67,7 @@ class HostGame {
         id: viewer.id, name: viewer.name, role: viewer.role, avatar: viewer.avatar,
         alive: viewer.alive, nightVote: viewer.nightVote, dayVote: viewer.dayVote,
         checked: viewer.checked, checkTarget: viewer.checkTarget,
+        mission: viewer.mission || null, missionDone: !!viewer.missionDone,
       } : null,
       players: this.players.map((p) => {
         const showRole =
@@ -83,6 +84,8 @@ class HostGame {
         return {
           id: p.id, name: p.name, avatar: p.avatar, alive: p.alive, connected: p.connected,
           isHost: p.id === this.hostId, role: showRole ? p.role : null, myAction,
+          mission: this.phase === 'result' ? p.mission : null,
+          missionDone: this.phase === 'result' ? !!p.missionDone : null,
         };
       }),
       log: this.log.slice(-40),
@@ -123,6 +126,10 @@ class HostGame {
     this.stopTimer();
     this.phase = 'result';
     this.winner = winner;
+    for (const p of this.players) {
+      if (winner === 'mafia' && p.role === 'mafia') p.missionDone = true;
+      if (winner === 'city' && p.role !== 'mafia') p.missionDone = true;
+    }
     this.addLog(winner === 'mafia' ? '🩸 Shahar mafiyaga taslim bo\'ldi.' : '🕯️ Shahar dushmanni yo\'q qildi.', 'blood');
     this.broadcast();
   }
@@ -139,6 +146,16 @@ class HostGame {
     return { mafia: 'Mafiya', civilian: 'Tinch fuqaro', detective: 'Komissar' }[role] || '???';
   }
 
+  missionText(role) {
+    if (role === 'mafia') {
+      return this.config.detective
+        ? 'Komissarni kechasi o\'ldiring'
+        : 'Shaharni mafiyaga bo\'ysundiring';
+    }
+    if (role === 'detective') return 'Bir mafiyani tekshirib fosh qiling';
+    return 'Mafiyani kunduz shahardan chiqaring';
+  }
+
   resolveNight() {
     if (this.phase !== 'night') return;
     this.stopTimer();
@@ -148,6 +165,12 @@ class HostGame {
       if (victim) {
         victim.alive = false;
         this.addLog(`🌙 ${victim.name} o'lik holda topildi. Roli: ${this.roleLabel(victim.role)}.`, 'death');
+        if (victim.role === 'detective') {
+          for (const p of this.players) {
+            if (p.role === 'mafia' && p.alive) p.missionDone = true;
+          }
+          this.addLog('🎯 Mafiya maxfiy missiyasi bajarildi: komissar yo\'q qilindi.', 'blood');
+        }
       }
     } else {
       this.addLog('🌙 Kecha hech kim o\'ldirilmadi.', 'info');
@@ -170,6 +193,12 @@ class HostGame {
       if (target) {
         target.alive = false;
         this.addLog(`⚖️ ${target.name} shahardan chiqarildi. Roli: ${this.roleLabel(target.role)}.`, 'vote');
+        if (target.role === 'mafia') {
+          for (const p of this.players) {
+            if (p.role !== 'mafia' && p.alive) p.missionDone = true;
+          }
+          this.addLog('🎯 Shahar maxfiy missiyasi bajarildi: mafiya chiqarildi.', 'vote');
+        }
       }
     } else {
       this.addLog('⚖️ Hech kim ovoz bermadi.', 'info');
@@ -211,6 +240,10 @@ class HostGame {
     const mafiaCount = shuffled.length >= 9 ? 3 : 2;
     for (let i = 0; i < mafiaCount; i++) shuffled[i].role = 'mafia';
     if (this.config.detective && shuffled[mafiaCount]) shuffled[mafiaCount].role = 'detective';
+    for (const p of this.players) {
+      p.mission = this.missionText(p.role);
+      p.missionDone = false;
+    }
   }
 
   attach(conn, msg) {
@@ -241,7 +274,7 @@ class HostGame {
     const player = {
       id, name, conn, connected: true, alive: true, role: null,
       avatar: this.randInt(3) + 1, nightVote: null, dayVote: null,
-      checked: false, checkTarget: null,
+      checked: false, checkTarget: null, mission: null, missionDone: false,
     };
     this.players.push(player);
     conn.meta = { playerId: id };
@@ -303,7 +336,12 @@ class HostGame {
           if (!target || player.checked) return this.fail(conn, 'Noto\'g\'ri nishon.');
           player.checked = true;
           player.checkTarget = target.id;
-          this.send(conn, { type: 'reveal', title: 'Komissar tekshiruvi', text: `${target.name} — ${this.roleLabel(target.role)}` });
+          let revealText = `${target.name} — ${this.roleLabel(target.role)}`;
+          if (target.role === 'mafia') {
+            player.missionDone = true;
+            revealText += ' | 🎯 Missiya bajarildi';
+          }
+          this.send(conn, { type: 'reveal', title: 'Komissar tekshiruvi', text: revealText });
         }
         if (this.nightReady()) this.resolveNight();
         else this.broadcast();
@@ -333,6 +371,7 @@ class HostGame {
         for (const p of this.players) {
           p.role = null; p.alive = true; p.avatar = this.randInt(3) + 1;
           p.nightVote = null; p.dayVote = null; p.checked = false; p.checkTarget = null;
+          p.mission = null; p.missionDone = false;
         }
         this.log = [{ id: HostGame.uid(), text: 'Yangi o\'yin boshlanishiga tayyorgarlik.', kind: 'system', time: Date.now() }];
         this.broadcast();

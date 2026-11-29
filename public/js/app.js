@@ -1,4 +1,4 @@
-/* Mafiya o'yinining mijoz tomoni: UI, WebSocket va ovoz paneli. */
+/* Mafiya o'yinining mijoz tomoni: UI, PeerJS tarmog'i va ovoz paneli. */
 'use strict';
 
 (function () {
@@ -15,37 +15,28 @@
   };
   const ROLE_FILE = { mafia: 'mafia', civilian: 'farmer', detective: 'detective' };
 
+  function basePath() {
+    return location.pathname.replace(/[^/]*$/, '');
+  }
+
   function roleImage(role, avatar) {
     const n = avatar || 1;
-    return '/images/' + (ROLE_FILE[role] || 'unknown') + '-' + n + '.svg';
+    return basePath() + 'images/' + (ROLE_FILE[role] || 'unknown') + '-' + n + '.svg';
   }
 
   function imageFor(p) {
-    if (!p.alive) return '/images/dead.svg';
+    if (!p.alive) return basePath() + 'images/dead.svg';
     return roleImage(p.role, p.avatar);
   }
 
-  let socket = null;
+  let net = null;
+  let hostGame = null;
   let state = null;
   let myId = null;
   let roomCode = null;
   let voice = null;
-  let reconnectTimer = null;
   let toastTimer = null;
   let lastVoicePeerKey = '';
-
-  function wsUrl() {
-    return (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws';
-  }
-
-  function send(payload) {
-    if (socket && socket.readyState === WebSocket.OPEN) {
-      socket.send(JSON.stringify(payload));
-      return true;
-    }
-    toast('Server bilan aloqa yo\'q.');
-    return false;
-  }
 
   function toast(message) {
     const t = $('toast');
@@ -55,36 +46,36 @@
     toastTimer = setTimeout(() => t.classList.remove('show'), 3200);
   }
 
-  function connect() {
-    clearTimeout(reconnectTimer);
-    socket = new WebSocket(wsUrl());
+  function syncHost() {
+    if (!hostGame || !myId) return;
+    state = hostGame.stateFor(myId);
+    renderAll();
+  }
 
-    socket.onopen = () => {
-      if (myId && roomCode) {
-        send({ type: 'rejoin', code: roomCode, id: myId });
+  function send(payload) {
+    if (net && net.isHost) {
+      if (!hostGame) return false;
+      hostGame.handle(myId, payload);
+      syncHost();
+      if (payload.type === 'detectiveCheck' && state.you && state.you.checkTarget) {
+        const target = hostGame.players.find((p) => p.id === state.you.checkTarget);
+        $('reveal-title').textContent = 'Komissar tekshiruvi';
+        $('reveal-text').textContent = target ? target.name + ' — ' + roleName(target.role) : '';
+        $('reveal').classList.remove('hidden');
       }
-    };
-
-    socket.onmessage = (event) => {
-      let msg;
-      try { msg = JSON.parse(event.data); } catch { return; }
-      handleMessage(msg);
-    };
-
-    socket.onclose = () => {
-      if (myId && roomCode) toast('Aloqa uzildi. Qayta ulanish...');
-      reconnectTimer = setTimeout(connect, 1500);
-    };
-
-    socket.onerror = () => {};
+      return true;
+    }
+    if (net && net.send(payload)) return true;
+    toast('Xona egasi bilan aloqa yo\'q.');
+    return false;
   }
 
   function handleMessage(msg) {
+    if (!msg || !msg.type) return;
     switch (msg.type) {
       case 'joined': {
         myId = msg.id;
         roomCode = msg.code;
-        localStorage.setItem('mafia-name', $('create-name').value || $('join-name').value || '');
         initVoice();
         break;
       }
@@ -107,9 +98,35 @@
     }
   }
 
+  function onGuest(conn) {
+    if (!hostGame) {
+      try { conn.close(); } catch {}
+      return;
+    }
+    conn.on('data', (msg) => {
+      if (!msg || !msg.type) return;
+      if (msg.type === 'join') {
+        if (hostGame.attach(conn, msg)) {
+          conn.on('close', () => { hostGame.disconnect(msg.id); syncHost(); });
+          syncHost();
+        }
+      } else {
+        const pid = conn.meta && conn.meta.playerId;
+        hostGame.handle(pid, msg);
+        syncHost();
+      }
+    });
+    conn.on('close', () => {
+      const p = hostGame.players.find((x) => x.conn === conn);
+      if (p) { hostGame.disconnect(p.id); syncHost(); }
+    });
+    conn.on('error', () => {});
+  }
+
   /* ---------- OVOZ ---------- */
 
   function initVoice() {
+    if (!myId || !roomCode) return;
     if (voice && voice.playerId === myId && voice.roomCode === roomCode) return;
     if (voice) voice.destroy();
 
@@ -189,7 +206,8 @@
   function renderLobby() {
     $('lobby-code').textContent = state.code;
     $('lobby-count').textContent = state.players.length + '/10';
-    const invite = (state.baseUrl || location.origin) + '/?room=' + state.code;
+    const base = String(state.baseUrl || location.origin + basePath()).replace(/\/$/, '');
+    const invite = base + '/?room=' + state.code;
     $('invite-link').textContent = invite;
     $('invite-link').href = invite;
     $('game-code').textContent = state.code;
@@ -268,27 +286,31 @@
 
   function renderAction(me) {
     const panel = $('action-panel');
-    if (!me || !me.alive) {
+    const you = state.you || {};
+    const role = you.role || (me && me.role);
+    const alive = typeof you.alive === 'boolean' ? you.alive : !!(me && me.alive);
+
+    if (!alive) {
       panel.innerHTML = '<div class="death-note">☠ SIZ O\'LDIRILDINGIZ</div>' +
         '<div class="waiting-box">Endi kuzatuvchisiz. Ovoz berish huquqi yo\'q. O\'yin yakunlanishini kuting.</div>';
       return;
     }
 
     if (state.phase === 'night') {
-      if (me.role === 'mafia' && !me.nightVote) {
+      if (role === 'mafia' && !you.nightVote) {
         const targets = state.players.filter((p) => p.alive && p.role !== 'mafia');
         panel.innerHTML = votePanel('NISHONNI TANLANG — KIM O\'LDIRILSIN?', targets, 'nightVote');
-      } else if (me.role === 'detective' && !me.checked) {
-        const targets = state.players.filter((p) => p.alive && p.id !== me.id);
+      } else if (role === 'detective' && !you.checked) {
+        const targets = state.players.filter((p) => p.alive && p.id !== myId);
         panel.innerHTML = votePanel('KIMNING ROLINI TEKSHIRASIZ?', targets, 'detectiveCheck');
-      } else if (me.role === 'civilian') {
+      } else if (role === 'civilian') {
         panel.innerHTML = '<div class="waiting-box">Siz tinch fuqarosiz. Kechasi ko\'zlaringizni yumingiz — qotil soyada yuribdi...</div>';
       } else {
         panel.innerHTML = '<div class="waiting-box">Siz o\'z tanlovingizni berdingiz. Boshqa o\'yinchilar tugashini kuting...</div>';
       }
     } else if (state.phase === 'day') {
-      if (!me.dayVote) {
-        const targets = state.players.filter((p) => p.alive && p.id !== me.id);
+      if (!you.dayVote) {
+        const targets = state.players.filter((p) => p.alive && p.id !== myId);
         panel.innerHTML = votePanel('KIM SHAHARDAN CHIQARILSIN?', targets, 'dayVote');
       } else {
         panel.innerHTML = '<div class="waiting-box">Ovozingiz berildi. Hamma ovoz bergach natija e\'lon qilinadi...</div>';
@@ -317,10 +339,7 @@
     $('log-list').innerHTML = state.log
       .slice()
       .reverse()
-      .map(
-        (e) =>
-          '<div class="log-item ' + e.kind + '">' + escapeHtml(e.text) + '</div>'
-      )
+      .map((e) => '<div class="log-item ' + e.kind + '">' + escapeHtml(e.text) + '</div>')
       .join('');
   }
 
@@ -375,11 +394,25 @@
 
   document.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () => switchTab(b.dataset.tab)));
 
-  $('btn-create').addEventListener('click', () => {
+  $('btn-create').addEventListener('click', async () => {
     const name = $('create-name').value.trim();
     if (name.length < 2) return ($('home-error').textContent = 'Ism kamida 2 belgili bo\'lishi kerak.');
+    if (typeof Peer === 'undefined') return ($('home-error').textContent = 'Ovoz kutubxonasi yuklanmadi. Sahifani qayta yuklang.');
     localStorage.setItem('mafia-name', name);
-    send({ type: 'create', name });
+    $('home-error').textContent = 'Xona yaratilmoqda...';
+    try {
+      const code = GameNet.code();
+      const id = GameNet.uid();
+      await net.host(code);
+      hostGame = new HostGame(code, id);
+      hostGame.addHostPlayer(name, id);
+      myId = id;
+      roomCode = code;
+      handleMessage({ type: 'joined', id, code });
+      syncHost();
+    } catch (err) {
+      $('home-error').textContent = err && err.message ? err.message : 'Xona yaratib bo\'lmadi.';
+    }
   });
 
   function goJoinStep(step) {
@@ -399,13 +432,21 @@
 
   $('btn-join-back').addEventListener('click', () => goJoinStep(1));
 
-  $('btn-join').addEventListener('click', () => {
+  $('btn-join').addEventListener('click', async () => {
     const name = $('join-name').value.trim();
     const code = $('join-code').value.trim().toUpperCase();
     if (name.length < 2) return ($('home-error').textContent = 'Ism kamida 2 belgili bo\'lishi kerak.');
     if (code.length !== 6) return ($('home-error').textContent = 'Xona kodi 6 belgili bo\'lishi kerak.');
+    if (typeof Peer === 'undefined') return ($('home-error').textContent = 'Ovoz kutubxonasi yuklanmadi. Sahifani qayta yuklang.');
     localStorage.setItem('mafia-name', name);
-    send({ type: 'join', code, name });
+    $('home-error').textContent = 'Xonaga ulanish...';
+    try {
+      const id = GameNet.uid();
+      await net.join(code, name, id);
+      roomCode = code;
+    } catch (err) {
+      $('home-error').textContent = err && err.message ? err.message : 'Xonaga ulanib bo\'lmadi.';
+    }
   });
 
   $('create-name').addEventListener('keydown', (e) => {
@@ -419,12 +460,13 @@
   });
 
   $('btn-copy').addEventListener('click', async () => {
-    const link = location.origin + location.pathname + '?room=' + state.code;
+    const link = (state && state.baseUrl) || location.origin + basePath();
+    const url = String(link).replace(/\/$/, '') + '?room=' + state.code;
     try {
-      await navigator.clipboard.writeText(link);
+      await navigator.clipboard.writeText(url);
       toast('Taklif havolasi ko\'chirildi.');
     } catch {
-      toast(link);
+      toast(url);
     }
   });
 
@@ -480,6 +522,17 @@
 
   /* ---------- START ---------- */
 
+  net = new GameNet({
+    onGuest,
+    onMessage: handleMessage,
+    onError: handleMessage,
+    onHostGone: () => {
+      toast('Xona egasi offlayn. Yangi xona yarating.');
+      showScreen('home');
+      state = null;
+    },
+  });
+
   const saved = localStorage.getItem('mafia-name') || '';
   $('create-name').value = saved;
   $('join-name').value = saved;
@@ -490,6 +543,4 @@
     $('join-code').value = roomParam;
     goJoinStep(1);
   }
-
-  connect();
 })();

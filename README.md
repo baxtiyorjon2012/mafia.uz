@@ -2,6 +2,12 @@
 
 6–10 kishi uchun qonli/qo'rqinchli dizayndagi mafiya o'yini. Ovozli chat PeerJS (WebRTC) orqali ishlaydi.
 
+## Doimiy havola (GitHub Pages)
+
+**https://baxtiyorjon2012.github.io/mafia.uz/**
+
+GitHub Pages faqat statik fayllarni xizmat qilgani uchun o'yin mantig'i xona egasining brauzerida ishlaydi (`public/js/host.js`), o'yinchilar bilan aloqa PeerJS DataChannel orqali yuboriladi. Xona egasi o'yin davomida sahifani ochiq tutishi kerak. Taklif havolasi avtomatik ravishda `https://baxtiyorjon2012.github.io/mafia.uz/?room=XXXXXX` ko'rinishida yaratiladi.
+
 ## Xususiyatlar
 
 - Xona yaratish (6 belgili kod) va havola orqali qo'shilish (`?room=XXXXXX`)
@@ -30,7 +36,9 @@ Sinov uchun bir nechta brauzer oynasida (yoki turli profilda) ochib, 6 kishi qo'
 
 ## Internetga joylashtirish
 
-Loyiha oddiy Node.js serveri. `npm start` buyrug'i `PORT` muhit o'zgaruvchisini inobatga oladi.
+Tavsiya etiladigan usul — yuqoridagi GitHub Pages havolasi. Node.js serveri (`server.js`) faqat lokal ishlab chiqish/qadimiy sinov uchun qoldirilgan; unda qarorlar serverda qabul qilinadi.
+
+Agar o'zingiz Node.js hostiga joylashtirmoqchi bo'lsangiz, `npm start` buyrug'i `PORT` muhit o'zgaruvchisini inobatga oladi.
 
 **Render:**
 - New → Web Service → repository ni ulang
@@ -47,10 +55,12 @@ Ovoz uchun PeerJS ning bepul cloud signaling serveri ishlatiladi. Qattiq korpora
 ## Fayl tuzilma
 
 ```
-server.js                  WebSocket o'yin serveri (serverda qaror qabul qilinadi)
+server.js                  WebSocket o'yin serveri (lokal/Node host uchun)
 public/index.html          Barcha ekranlar
 public/css/horror.css      Qonli/qo'rqinchli dizayn
-public/js/app.js           UI va WebSocket mijozi
+public/js/host.js          Xona egasi brauzeridagi o'yin mantig'i (GitHub Pages)
+public/js/net.js           PeerJS DataChannel tarmog'i (GitHub Pages)
+public/js/app.js           UI va tarmoq mijozi
 public/js/voice.js         PeerJS ovozli chat
 ```
 

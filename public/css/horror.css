@@ -355,7 +355,10 @@ body[data-phase="day"] .sun { opacity: 1; transform: scale(1); }
   animation: heartbeat 3.4s infinite;
 }
 .role-card .role-img { display: block; width: 86px; height: 86px; margin: 0 auto; filter: drop-shadow(0 0 16px rgba(255, 0, 0, 0.55)); }
-.role-card h2 { margin: 10px 0 6px; font-family: 'Creepster', Impact; font-size: 30px; letter-spacing: 0.06em; color: #ff3636; }
+.role-card h2 { margin: 10px 0 4px; font-family: 'Creepster', Impact; font-size: 30px; letter-spacing: 0.06em; color: #ff3636; }
+.you-are { display: inline-block; margin: 0 0 10px; padding: 4px 12px; font-size: 12px; letter-spacing: 0.14em; color: #f0dcdc; background: rgba(120, 10, 10, 0.45); border: 1px solid rgba(190, 40, 40, 0.5); border-radius: 2px; }
+.role-card.civilian .you-are { background: rgba(90, 70, 35, 0.4); border-color: rgba(170, 135, 60, 0.5); color: #e8dcc0; }
+.role-card.detective .you-are { background: rgba(20, 60, 90, 0.45); border-color: rgba(60, 150, 220, 0.5); color: #d6ecff; }
 .role-card p { margin: 0; font-size: 13px; color: #b9a3a3; line-height: 1.5; }
 .role-card.mafia { border-color: #e01818; background: radial-gradient(ellipse at 50% -20%, rgba(190, 0, 0, 0.55), rgba(10, 2, 3, 0.95) 70%); }
 .role-card.civilian h2 { color: #d8caca; }

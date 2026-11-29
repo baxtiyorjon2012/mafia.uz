@@ -4,9 +4,9 @@
 (function () {
   const $ = (id) => document.getElementById(id);
   const ROLE_INFO = {
-    mafia: { icon: '🔪', title: 'MAFIYA', desc: 'Kechasi tinchlarni o\'ldiring. Kunduz o\'zingizni yashiring.', cls: 'mafia' },
-    civilian: { icon: '🕯️', title: 'TINCH FUQARO', desc: 'Kechasi uxlang. Kunduz gumonlanuvchiga ovoz bering.', cls: 'civilian' },
-    detective: { icon: '👁️', title: 'KOMISSAR', desc: 'Har kecha bir kishining yashirin rolini tekshiring.', cls: 'detective' },
+    mafia: { title: 'MAFIYA', you: 'Siz mafiyasiz', desc: 'Kechasi tinchlarni o\'ldiring. Kunduz o\'zingizni yashiring.', cls: 'mafia' },
+    civilian: { title: 'TINCH FUQARO', you: 'Siz tinch aholisiz', desc: 'Kechasi uxlang. Kunduz gumonlanuvchiga ovoz bering.', cls: 'civilian' },
+    detective: { title: 'KOMISSAR', you: 'Siz komissarsiz', desc: 'Har kecha bir kishining yashirin rolini tekshiring.', cls: 'detective' },
   };
   const PHASE_INFO = {
     night: { icon: '🌙', label: 'KECHA', text: 'Shahar uxlamoqda. Pichqar soya ichida yuribdi...' },
@@ -252,11 +252,13 @@
   }
 
   function roleCardHtml(role, avatar) {
-    const info = ROLE_INFO[role] || { title: '???', desc: 'Rol hali tayinlanmadi.', cls: '' };
+    const info = ROLE_INFO[role] || { title: '???', you: '', desc: 'Rol hali tayinlanmadi.', cls: '' };
     return (
       '<div id="role-card" class="role-card ' + info.cls + '">' +
       '<img class="role-img" src="' + roleImage(role, avatar) + '" alt="">' +
-      '<h2>' + info.title + '</h2><p>' + info.desc + '</p></div>'
+      '<h2>' + info.title + '</h2>' +
+      (info.you ? '<div class="you-are">' + info.you + '</div>' : '') +
+      '<p>' + info.desc + '</p></div>'
     );
   }
 

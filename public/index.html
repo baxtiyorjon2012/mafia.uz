@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#080405">
+  <title>MAFIYA — Qonli shahar</title>
+  <link rel="stylesheet" href="/css/horror.css">
+</head>
+<body data-phase="home">
+  <div class="fog" aria-hidden="true"></div>
+  <div class="vignette" aria-hidden="true"></div>
+  <div class="blood-top" aria-hidden="true">
+    <i class="drip d1"></i><i class="drip d2"></i><i class="drip d3"></i><i class="drip d4"></i>
+    <i class="drip d5"></i><i class="drip d6"></i><i class="drip d7"></i><i class="drip d8"></i>
+  </div>
+
+  <div id="app">
+    <!-- BOSH SAHIFA -->
+    <section id="screen-home" class="screen active">
+      <div class="home-card">
+        <div class="skull">☠</div>
+        <h1 class="title glitch" data-text="MAFIYA">MAFIYA</h1>
+        <p class="subtitle">Qonli shahar. Yashirin dushman. <b>6–10</b> o'yinchi.</p>
+
+        <div class="tabs">
+          <button class="tab active" data-tab="create">XONA YARATISH</button>
+          <button class="tab" data-tab="join">DO'STLARGA QO'SHILISH</button>
+        </div>
+
+        <div id="tab-create" class="tab-panel active">
+          <label class="field">
+            <span>ISMINGIZ</span>
+            <input id="create-name" type="text" maxlength="18" autocomplete="nickname" placeholder="Masalan: Qotil">
+          </label>
+          <button id="btn-create" class="btn blood">XONA YARATISH <span>🩸</span></button>
+        </div>
+
+        <div id="tab-join" class="tab-panel">
+          <div id="join-step1">
+            <p class="step-hint">1-QADAM — ISMINGIZNI KIRITING</p>
+            <label class="field">
+              <span>ISMINGIZ</span>
+              <input id="join-name" type="text" maxlength="18" autocomplete="nickname" placeholder="Masalan: Qotil">
+            </label>
+            <button id="btn-join-next" class="btn blood">KEYINGI <span>➜</span></button>
+          </div>
+          <div id="join-step2" class="hidden">
+            <p class="step-hint">2-QADAM — XONA KODI <small id="join-hello"></small></p>
+            <label class="field">
+              <span>XONA KODI</span>
+              <input id="join-code" type="text" maxlength="6" placeholder="ABC234" style="text-transform:uppercase;letter-spacing:.3em">
+            </label>
+            <button id="btn-join" class="btn blood">QO'SHILISH <span>🔪</span></button>
+            <button id="btn-join-back" class="btn small">ORQAGA</button>
+          </div>
+        </div>
+
+        <p id="home-error" class="error"></p>
+        <p class="warning">Mikrofon ishlashi uchun brauzer ruxsati va xavfsiz ulanish (HTTPS) kerak.</p>
+      </div>
+    </section>
+
+    <!-- LOBBI -->
+    <section id="screen-lobby" class="screen">
+      <div class="lobby-wrap">
+        <header class="lobby-head panel">
+          <div>
+            <h2 class="section-title">XONA KODI</h2>
+            <div class="code-display"><span id="lobby-code">------</span></div>
+            <button id="btn-copy-code" class="btn tiny">KODNI KO'CHIRISH</button>
+            <a id="invite-link" class="invite-link" href="#" target="_blank"></a>
+          </div>
+          <button id="btn-copy" class="btn small">HAVOLANI KO'CHIRISH</button>
+        </header>
+
+        <div class="lobby-body">
+          <div class="panel players-panel">
+            <h3 class="section-title">O'YINCHILAR <span id="lobby-count" class="counter">0/10</span></h3>
+            <div id="lobby-players" class="player-grid"></div>
+            <p class="hint">O'yinni boshlash uchun kamida <b>6</b> kishi kerak.</p>
+          </div>
+
+          <div class="panel settings-panel">
+            <h3 class="section-title">SOZLAMALAR</h3>
+            <label class="check-row">
+              <input type="checkbox" id="cfg-detective">
+              <span>Komissar qo'shish <small>(kechasi rol tekshiradi)</small></span>
+            </label>
+            <label class="field small-field">
+              <span>FAZA VAQTI (SONIYA)</span>
+              <input id="cfg-timer" type="number" min="30" max="180" step="10" value="90">
+            </label>
+            <p id="lobby-msg" class="hint"></p>
+            <button id="btn-start" class="btn blood" disabled>O'YINNI BOSHLASH <span>🩸</span></button>
+            <p class="hint">Ovozli chat xonaga qo'shilgan zahon ishlaydi.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- O'YIN -->
+    <section id="screen-game" class="screen">
+      <div class="game-wrap">
+        <header class="hud panel">
+          <div class="hud-phase"><span id="phase-icon">🌙</span><span id="phase-label">KECHA</span></div>
+          <div class="hud-item">TUR <b id="round-num">1</b></div>
+          <div class="hud-item hud-timer"><b id="timer-val">90</b>s</div>
+          <div class="hud-item">XONA <b id="game-code">------</b></div>
+          <button id="btn-skip" class="btn tiny hidden">FAZANI YAKUNLASH</button>
+        </header>
+
+        <div class="game-grid">
+          <aside class="panel players-side">
+            <h3 class="section-title">SHAHAR AHLARI</h3>
+            <div id="game-players" class="player-list"></div>
+          </aside>
+
+          <main class="panel scene">
+            <div class="sky" aria-hidden="true">
+              <div class="stars"></div>
+              <div class="celestial moon"></div>
+              <div class="celestial sun"></div>
+            </div>
+            <div id="role-card" class="role-card"></div>
+            <div id="phase-info" class="phase-info"></div>
+            <div id="action-panel" class="action-panel"></div>
+          </main>
+
+          <aside class="panel log-side">
+            <h3 class="section-title">QONLI XRONIKA</h3>
+            <div id="log-list" class="log-list"></div>
+          </aside>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- OVOZ PANELI -->
+  <div id="voice-dock" class="voice-dock hidden">
+    <div class="voice-status"><span id="voice-dot" class="dot"></span><span id="voice-label">Ovoz tayyorlanmoqda...</span></div>
+    <div class="voice-controls">
+      <button id="btn-mic" class="voice-btn off" title="Mikrofonni yoqish/o'chirish">🎤 <span>Mikrofon</span></button>
+      <button id="btn-deafen" class="voice-btn" title="Boshqalarning ovozini o'chirish">🔊 <span>Ovoz</span></button>
+      <label class="volume"><span>🔈</span><input id="voice-volume" type="range" min="0" max="1" step="0.05" value="1"></label>
+    </div>
+    <div id="voice-peers" class="voice-peers"></div>
+    <div class="voice-meter"><i id="voice-level"></i></div>
+  </div>
+
+  <!-- KOMISSAR NATIJASI -->
+  <div id="reveal" class="overlay hidden">
+    <div class="reveal-card">
+      <h3 id="reveal-title">NATIJA</h3>
+      <p id="reveal-text"></p>
+      <button id="reveal-close" class="btn small">YOPISH</button>
+    </div>
+  </div>
+
+  <!-- YAKUN -->
+  <div id="result-overlay" class="overlay hidden">
+    <div class="result-card">
+      <div id="result-icon" class="result-icon">🩸</div>
+      <h2 id="result-title" class="glitch" data-text="">NATIJA</h2>
+      <p id="result-sub"></p>
+      <div id="result-roles" class="result-roles"></div>
+      <button id="btn-restart" class="btn blood hidden">QAYTA O'YNASH</button>
+      <p id="result-wait" class="hint"></p>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script src="/peerjs/peerjs.min.js"></script>
+  <script src="/js/voice.js"></script>
+  <script src="/js/app.js"></script>
+</body>
+</html>

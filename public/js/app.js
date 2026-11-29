@@ -1,0 +1,493 @@
+/* Mafiya o'yinining mijoz tomoni: UI, WebSocket va ovoz paneli. */
+'use strict';
+
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const ROLE_INFO = {
+    mafia: { icon: '🔪', title: 'MAFIYA', desc: 'Kechasi tinchlarni o\'ldiring. Kunduz o\'zingizni yashiring.', cls: 'mafia' },
+    civilian: { icon: '🕯️', title: 'TINCH FUQARO', desc: 'Kechasi uxlang. Kunduz gumonlanuvchiga ovoz bering.', cls: 'civilian' },
+    detective: { icon: '👁️', title: 'KOMISSAR', desc: 'Har kecha bir kishining yashirin rolini tekshiring.', cls: 'detective' },
+  };
+  const PHASE_INFO = {
+    night: { icon: '🌙', label: 'KECHA', text: 'Shahar uxlamoqda. Pichqar soya ichida yuribdi...' },
+    day: { icon: '☀️', label: 'KUNDUZ', text: 'Qon izlari qoldi. Kimni gumon qilasiz?' },
+    result: { icon: '🩸', label: 'NATIJA', text: 'O\'yin tugadi.' },
+  };
+  const ROLE_FILE = { mafia: 'mafia', civilian: 'farmer', detective: 'detective' };
+
+  function roleImage(role, avatar) {
+    const n = avatar || 1;
+    return '/images/' + (ROLE_FILE[role] || 'unknown') + '-' + n + '.svg';
+  }
+
+  function imageFor(p) {
+    if (!p.alive) return '/images/dead.svg';
+    return roleImage(p.role, p.avatar);
+  }
+
+  let socket = null;
+  let state = null;
+  let myId = null;
+  let roomCode = null;
+  let voice = null;
+  let reconnectTimer = null;
+  let toastTimer = null;
+  let lastVoicePeerKey = '';
+
+  function wsUrl() {
+    return (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws';
+  }
+
+  function send(payload) {
+    if (socket && socket.readyState === WebSocket.OPEN) {
+      socket.send(JSON.stringify(payload));
+      return true;
+    }
+    toast('Server bilan aloqa yo\'q.');
+    return false;
+  }
+
+  function toast(message) {
+    const t = $('toast');
+    t.textContent = message;
+    t.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove('show'), 3200);
+  }
+
+  function connect() {
+    clearTimeout(reconnectTimer);
+    socket = new WebSocket(wsUrl());
+
+    socket.onopen = () => {
+      if (myId && roomCode) {
+        send({ type: 'rejoin', code: roomCode, id: myId });
+      }
+    };
+
+    socket.onmessage = (event) => {
+      let msg;
+      try { msg = JSON.parse(event.data); } catch { return; }
+      handleMessage(msg);
+    };
+
+    socket.onclose = () => {
+      if (myId && roomCode) toast('Aloqa uzildi. Qayta ulanish...');
+      reconnectTimer = setTimeout(connect, 1500);
+    };
+
+    socket.onerror = () => {};
+  }
+
+  function handleMessage(msg) {
+    switch (msg.type) {
+      case 'joined': {
+        myId = msg.id;
+        roomCode = msg.code;
+        localStorage.setItem('mafia-name', $('create-name').value || $('join-name').value || '');
+        initVoice();
+        break;
+      }
+      case 'state':
+        state = msg;
+        renderAll();
+        break;
+      case 'reveal':
+        $('reveal-title').textContent = msg.title || 'NATIJA';
+        $('reveal-text').textContent = msg.text || '';
+        $('reveal').classList.remove('hidden');
+        break;
+      case 'error':
+        toast(msg.message);
+        $('home-error').textContent = msg.message;
+        $('lobby-msg').textContent = msg.message;
+        break;
+      default:
+        break;
+    }
+  }
+
+  /* ---------- OVOZ ---------- */
+
+  function initVoice() {
+    if (voice && voice.playerId === myId && voice.roomCode === roomCode) return;
+    if (voice) voice.destroy();
+
+    voice = new VoiceChat(
+      roomCode,
+      myId,
+      () => (state ? state.players.filter((p) => p.connected && p.id !== myId).map((p) => p.id) : []),
+      (text, kind) => {
+        $('voice-label').textContent = text;
+        $('voice-dot').className = 'dot' + (kind === 'error' ? '' : ' on');
+      }
+    );
+    voice.onSpeaking = (level, speaking) => {
+      $('voice-level').style.width = Math.min(100, Math.round(level * 240)) + '%';
+      const dot = $('voice-dot');
+      if (speaking) dot.classList.add('speaking');
+      else dot.classList.remove('speaking');
+    };
+    $('voice-dock').classList.remove('hidden');
+    voice.start().then(() => {
+      if (state) voice.sync();
+    });
+  }
+
+  function updateVoiceDock() {
+    if (!voice) return;
+    const micOn = voice.micOn;
+    $('btn-mic').classList.toggle('off', !micOn);
+    $('btn-mic').querySelector('span').textContent = micOn ? 'Mikrofon yoqildi' : 'Mikrofon';
+    $('btn-deafen').classList.toggle('off', voice.deaf);
+    $('btn-deafen').querySelector('span').textContent = voice.deaf ? 'Ovoz o\'chiq' : 'Ovoz';
+
+    const peerIds = state
+      ? state.players.filter((p) => p.connected && p.id !== myId).map((p) => ({ id: p.id, name: p.name }))
+      : [];
+    const key = peerIds.map((p) => p.id).join(',');
+    if (key !== lastVoicePeerKey) {
+      lastVoicePeerKey = key;
+      $('voice-peers').innerHTML = peerIds
+        .map(
+          (p) =>
+            '<span class="peer-chip" data-peer="' + VoiceChat.voiceId(roomCode, p.id) + '">' +
+            escapeHtml(p.name) + '</span>'
+        )
+        .join('');
+    }
+
+    const connected = voice.connectedIds();
+    document.querySelectorAll('#voice-peers .peer-chip').forEach((chip) => {
+      chip.classList.toggle('connected', connected.has(chip.dataset.peer));
+    });
+  }
+
+  /* ---------- EKRANLAR ---------- */
+
+  function showScreen(name) {
+    ['home', 'lobby', 'game'].forEach((s) => {
+      $('screen-' + s).classList.toggle('active', s === name);
+    });
+    document.body.dataset.phase = name === 'home' ? 'home' : state ? state.phase : name;
+  }
+
+  function renderAll() {
+    if (!state) return;
+    $('home-error').textContent = '';
+    if (state.phase === 'lobby') {
+      showScreen('lobby');
+      renderLobby();
+      $('result-overlay').classList.add('hidden');
+    } else {
+      showScreen('game');
+      renderGame();
+    }
+    updateVoiceDock();
+  }
+
+  function renderLobby() {
+    $('lobby-code').textContent = state.code;
+    $('lobby-count').textContent = state.players.length + '/10';
+    const invite = (state.baseUrl || location.origin) + '/?room=' + state.code;
+    $('invite-link').textContent = invite;
+    $('invite-link').href = invite;
+    $('game-code').textContent = state.code;
+
+    $('lobby-players').innerHTML = state.players
+      .map(
+        (p) =>
+          '<div class="player-tile' + (p.isHost ? ' host' : '') + (p.connected ? '' : ' offline') + '">' +
+          (p.isHost ? '<span class="crown">👑</span>' : '') +
+          '<span class="avatar"><img class="avatar-img" src="' + roleImage(null, p.avatar) + '" alt=""></span>' +
+          '<span class="name">' + escapeHtml(p.name) + '</span><br>' +
+          '<span class="tag">' + (p.connected ? 'TAYYOR' : 'UZILDI') + '</span></div>'
+      )
+      .join('');
+
+    const isHost = state.hostId === myId;
+    $('cfg-detective').checked = !!state.config.detective;
+    $('cfg-timer').value = state.config.timer;
+    $('cfg-detective').disabled = !isHost;
+    $('cfg-timer').disabled = !isHost;
+    $('btn-start').disabled = !isHost || state.players.length < 6;
+    $('btn-copy').disabled = false;
+    $('lobby-msg').textContent = isHost
+      ? state.players.length < 6
+        ? 'Yana ' + (6 - state.players.length) + ' kishi qo\'shilishi kerak.'
+        : 'O\'yinni boshlashga tayyor.'
+      : 'Xona egasi o\'yinni boshlaydi. Do\'stlaringizni taklif qiling.';
+  }
+
+  function renderGame() {
+    const phase = PHASE_INFO[state.phase] || PHASE_INFO.night;
+    $('phase-icon').textContent = phase.icon;
+    $('phase-label').textContent = phase.label;
+    $('round-num').textContent = state.round;
+    $('phase-info').textContent = phase.text;
+    $('game-code').textContent = state.code;
+
+    $('btn-skip').classList.toggle('hidden', state.hostId !== myId || state.phase === 'result');
+
+    const me = state.players.find((p) => p.id === myId);
+    $('role-card').outerHTML = roleCardHtml(me ? me.role : null, me ? me.avatar : 1);
+
+    $('game-players').innerHTML = state.players
+      .map((p) => {
+        const roleCls = p.role ? ' role-' + p.role : '';
+        const roleTxt = p.role ? roleName(p.role) : '???';
+        return (
+          '<div class="player-row' + (p.id === myId ? ' me' : '') + (p.alive ? '' : ' dead') + '">' +
+          '<span class="avatar"><img class="avatar-img" src="' + imageFor(p) + '" alt=""></span>' +
+          '<span class="info"><span class="name">' + escapeHtml(p.name) + (p.isHost ? ' 👑' : '') + '</span>' +
+          '<span class="role' + roleCls + '">' + roleTxt + '</span></span>' +
+          '<span class="status">' + (p.alive ? (p.connected ? '🩸' : '⚠️') : '⚰️') + '</span></div>'
+        );
+      })
+      .join('');
+
+    renderAction(me);
+    renderLog();
+    renderResult();
+  }
+
+  function roleCardHtml(role, avatar) {
+    const info = ROLE_INFO[role] || { title: '???', desc: 'Rol hali tayinlanmadi.', cls: '' };
+    return (
+      '<div id="role-card" class="role-card ' + info.cls + '">' +
+      '<img class="role-img" src="' + roleImage(role, avatar) + '" alt="">' +
+      '<h2>' + info.title + '</h2><p>' + info.desc + '</p></div>'
+    );
+  }
+
+  function roleName(role) {
+    return { mafia: 'MAFIYA', civilian: 'TINCH FUQARO', detective: 'KOMISSAR' }[role] || '???';
+  }
+
+  function renderAction(me) {
+    const panel = $('action-panel');
+    if (!me || !me.alive) {
+      panel.innerHTML = '<div class="death-note">☠ SIZ O\'LDIRILDINGIZ</div>' +
+        '<div class="waiting-box">Endi kuzatuvchisiz. Ovoz berish huquqi yo\'q. O\'yin yakunlanishini kuting.</div>';
+      return;
+    }
+
+    if (state.phase === 'night') {
+      if (me.role === 'mafia' && !me.nightVote) {
+        const targets = state.players.filter((p) => p.alive && p.role !== 'mafia');
+        panel.innerHTML = votePanel('NISHONNI TANLANG — KIM O\'LDIRILSIN?', targets, 'nightVote');
+      } else if (me.role === 'detective' && !me.checked) {
+        const targets = state.players.filter((p) => p.alive && p.id !== me.id);
+        panel.innerHTML = votePanel('KIMNING ROLINI TEKSHIRASIZ?', targets, 'detectiveCheck');
+      } else if (me.role === 'civilian') {
+        panel.innerHTML = '<div class="waiting-box">Siz tinch fuqarosiz. Kechasi ko\'zlaringizni yumingiz — qotil soyada yuribdi...</div>';
+      } else {
+        panel.innerHTML = '<div class="waiting-box">Siz o\'z tanlovingizni berdingiz. Boshqa o\'yinchilar tugashini kuting...</div>';
+      }
+    } else if (state.phase === 'day') {
+      if (!me.dayVote) {
+        const targets = state.players.filter((p) => p.alive && p.id !== me.id);
+        panel.innerHTML = votePanel('KIM SHAHARDAN CHIQARILSIN?', targets, 'dayVote');
+      } else {
+        panel.innerHTML = '<div class="waiting-box">Ovozingiz berildi. Hamma ovoz bergach natija e\'lon qilinadi...</div>';
+      }
+    } else {
+      panel.innerHTML = '<div class="waiting-box">O\'yin yakunlandi.</div>';
+    }
+  }
+
+  function votePanel(title, targets, type) {
+    if (!targets.length) return '<div class="waiting-box">Tanlash uchun o\'yinchi qolmadi.</div>';
+    return '<div class="vote-title">' + title + '</div><div class="vote-grid">' +
+      targets
+        .map(
+          (p) =>
+            '<button class="vote-btn' + (p.role === 'mafia' ? ' target-mafia' : '') +
+            '" data-type="' + type + '" data-id="' + p.id + '">' +
+            '<img class="v-avatar-img" src="' + roleImage(p.role, p.avatar) + '" alt="">' +
+            escapeHtml(p.name) + '</button>'
+        )
+        .join('') +
+      '</div>';
+  }
+
+  function renderLog() {
+    $('log-list').innerHTML = state.log
+      .slice()
+      .reverse()
+      .map(
+        (e) =>
+          '<div class="log-item ' + e.kind + '">' + escapeHtml(e.text) + '</div>'
+      )
+      .join('');
+  }
+
+  function renderResult() {
+    if (state.phase !== 'result') {
+      $('result-overlay').classList.add('hidden');
+      return;
+    }
+    const mafiaWon = state.winner === 'mafia';
+    $('result-overlay').classList.remove('hidden');
+    $('result-icon').textContent = mafiaWon ? '🔪' : '🕯️';
+    const title = mafiaWon ? 'MAFIYA G\'ALABA QILDI' : 'SHAHAR G\'ALABA QILDI';
+    const h = $('result-title');
+    h.textContent = title;
+    h.dataset.text = title;
+    h.classList.toggle('city', !mafiaWon);
+    $('result-sub').textContent = mafiaWon
+      ? 'Qon shaharni bo\'ysundirdi. Yashirin dushmanlar tirik qoldi.'
+      : 'Barcha qotillar topildi. Shahar yana nafas oladi.';
+
+    $('result-roles').innerHTML = state.players
+      .map(
+        (p) =>
+          '<div class="result-role' + (p.alive ? '' : ' dead') + '">' +
+          '<img class="result-img" src="' + imageFor(p) + '" alt="">' +
+          '<span class="who">' + escapeHtml(p.name) + '</span>' +
+          '<span class="role-' + p.role + '">' + roleName(p.role) + '</span></div>'
+      )
+      .join('');
+
+    const isHost = state.hostId === myId;
+    $('btn-restart').classList.toggle('hidden', !isHost);
+    $('result-wait').textContent = isHost ? '' : 'Xona egasi qayta o\'ynashni boshlaydi...';
+  }
+
+  function escapeHtml(text) {
+    return String(text == null ? '' : text)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  /* ---------- HODISALAR ---------- */
+
+  function switchTab(tab) {
+    document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
+    $('tab-create').classList.toggle('active', tab === 'create');
+    $('tab-join').classList.toggle('active', tab === 'join');
+    $('home-error').textContent = '';
+  }
+
+  document.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () => switchTab(b.dataset.tab)));
+
+  $('btn-create').addEventListener('click', () => {
+    const name = $('create-name').value.trim();
+    if (name.length < 2) return ($('home-error').textContent = 'Ism kamida 2 belgili bo\'lishi kerak.');
+    localStorage.setItem('mafia-name', name);
+    send({ type: 'create', name });
+  });
+
+  function goJoinStep(step) {
+    $('join-step1').classList.toggle('hidden', step !== 1);
+    $('join-step2').classList.toggle('hidden', step !== 2);
+    $('home-error').textContent = '';
+    setTimeout(() => (step === 1 ? $('join-name') : $('join-code')).focus(), 30);
+  }
+
+  $('btn-join-next').addEventListener('click', () => {
+    const name = $('join-name').value.trim();
+    if (name.length < 2) return ($('home-error').textContent = 'Ism kamida 2 belgili bo\'lishi kerak.');
+    localStorage.setItem('mafia-name', name);
+    $('join-hello').textContent = 'Assalomu alaykum, ' + name + '!';
+    goJoinStep(2);
+  });
+
+  $('btn-join-back').addEventListener('click', () => goJoinStep(1));
+
+  $('btn-join').addEventListener('click', () => {
+    const name = $('join-name').value.trim();
+    const code = $('join-code').value.trim().toUpperCase();
+    if (name.length < 2) return ($('home-error').textContent = 'Ism kamida 2 belgili bo\'lishi kerak.');
+    if (code.length !== 6) return ($('home-error').textContent = 'Xona kodi 6 belgili bo\'lishi kerak.');
+    localStorage.setItem('mafia-name', name);
+    send({ type: 'join', code, name });
+  });
+
+  $('create-name').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') $('btn-create').click();
+  });
+  $('join-name').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') $('btn-join-next').click();
+  });
+  $('join-code').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') $('btn-join').click();
+  });
+
+  $('btn-copy').addEventListener('click', async () => {
+    const link = location.origin + location.pathname + '?room=' + state.code;
+    try {
+      await navigator.clipboard.writeText(link);
+      toast('Taklif havolasi ko\'chirildi.');
+    } catch {
+      toast(link);
+    }
+  });
+
+  $('btn-copy-code').addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(state.code);
+      toast('Xona kodi ko\'chirildi: ' + state.code);
+    } catch {
+      toast('Xona kodi: ' + state.code);
+    }
+  });
+
+  $('cfg-detective').addEventListener('change', (e) => {
+    send({ type: 'config', detective: e.target.checked });
+  });
+  $('cfg-timer').addEventListener('change', (e) => {
+    send({ type: 'config', timer: Number(e.target.value) });
+  });
+  $('btn-start').addEventListener('click', () => send({ type: 'start' }));
+  $('btn-skip').addEventListener('click', () => send({ type: 'nextPhase' }));
+  $('btn-restart').addEventListener('click', () => send({ type: 'restart' }));
+  $('reveal-close').addEventListener('click', () => $('reveal').classList.add('hidden'));
+
+  $('action-panel').addEventListener('click', (e) => {
+    const btn = e.target.closest('.vote-btn');
+    if (!btn || !send({ type: btn.dataset.type, targetId: btn.dataset.id })) return;
+    btn.disabled = true;
+  });
+
+  $('btn-mic').addEventListener('click', async () => {
+    if (!voice) return toast('Ovoz tizimi tayyor emas.');
+    if (!voice.stream) {
+      const ok = await voice.start();
+      if (!ok) return;
+    }
+    voice.toggleMic();
+    voice.resumeAudio();
+    updateVoiceDock();
+  });
+  $('btn-deafen').addEventListener('click', () => {
+    if (!voice) return;
+    voice.toggleDeaf();
+    updateVoiceDock();
+  });
+  $('voice-volume').addEventListener('input', (e) => {
+    if (voice) voice.setVolume(e.target.value);
+  });
+
+  setInterval(() => {
+    if (!state || !state.timerEnds) return;
+    $('timer-val').textContent = Math.max(0, Math.ceil((state.timerEnds - Date.now()) / 1000));
+  }, 500);
+
+  /* ---------- START ---------- */
+
+  const saved = localStorage.getItem('mafia-name') || '';
+  $('create-name').value = saved;
+  $('join-name').value = saved;
+  const params = new URLSearchParams(location.search);
+  const roomParam = (params.get('room') || '').toUpperCase();
+  if (roomParam) {
+    switchTab('join');
+    $('join-code').value = roomParam;
+    goJoinStep(1);
+  }
+
+  connect();
+})();

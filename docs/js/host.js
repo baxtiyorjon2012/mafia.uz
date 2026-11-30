@@ -273,10 +273,12 @@ class HostGame {
       this.fail(conn, 'Xona to\'la (maksimum 10 kishi).');
       return false;
     }
-    const name = String(msg.name || '').replace(/[<>]/g, '').trim().slice(0, 18) || 'Noma\'lum';
-    if (this.players.some((p) => p.name.toLowerCase() === name.toLowerCase())) {
-      this.fail(conn, 'Bunday ism band. Boshqa ism kiriting.');
-      return false;
+    const baseName = String(msg.name || '').replace(/[<>]/g, '').trim().slice(0, 18) || 'Noma\'lum';
+    let name = baseName;
+    let suffix = 2;
+    while (this.players.some((p) => p.name.toLowerCase() === name.toLowerCase())) {
+      name = baseName.slice(0, 14) + ' (' + suffix + ')';
+      suffix += 1;
     }
     const id = msg.id && !this.players.some((p) => p.id === msg.id) ? msg.id : HostGame.uid();
     const player = {

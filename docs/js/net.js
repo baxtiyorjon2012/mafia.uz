@@ -31,7 +31,7 @@ class GameNet {
     return Array.from(bytes, (b) => chars[b % chars.length]).join('');
   }
 
-  openPeer(id, timeoutMs = 8000) {
+  openPeer(id, timeoutMs = 12000) {
     return new Promise((resolve, reject) => {
       if (typeof Peer === 'undefined') return reject(new Error('PeerJS yuklanmadi'));
       const peer = new Peer(id, { debug: 0 });
@@ -73,8 +73,8 @@ class GameNet {
     return new Promise((resolve, reject) => {
       let settled = false;
       const timer = setTimeout(() => {
-        if (!settled) { settled = true; reject(new Error('Xona egasi topilmadi yoki offlayn.')); }
-      }, 8000);
+        if (!settled) { settled = true; reject(new Error('Xona egasi topilmadi. U sahifani yopmaganligiga ishonch hosil qilib, havolani qayta oching.')); }
+      }, 15000);
 
       this.conn.on('open', () => {
         if (settled) return;

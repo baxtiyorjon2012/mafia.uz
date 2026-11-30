@@ -1,4 +1,4 @@
-/* Mafiya o'yinining mijoz tomoni: UI, PeerJS tarmog'i va ovoz paneli. */
+/* Mafiya o'yinining mijoz tomoni: UI, MQTT aloqasi va ovoz paneli. */
 'use strict';
 
 (function () {
@@ -481,7 +481,7 @@
   $('btn-create').addEventListener('click', async () => {
     const name = $('create-name').value.trim();
     if (name.length < 2) return ($('home-error').textContent = 'Ism kamida 2 belgili bo\'lishi kerak.');
-    if (typeof Peer === 'undefined') return ($('home-error').textContent = 'Ovoz kutubxonasi yuklanmadi. Sahifani qayta yuklang.');
+    if (typeof mqtt === 'undefined') return ($('home-error').textContent = 'Aloqa kutubxonasi yuklanmadi. Sahifani qayta yuklang.');
     localStorage.setItem('mafia-name', name);
     $('home-error').textContent = 'Xona yaratilmoqda...';
     try {
@@ -496,6 +496,7 @@
       handleMessage({ type: 'joined', id, code });
       syncHost();
     } catch (err) {
+      try { net.destroy(); } catch {}
       $('home-error').textContent = err && err.message ? err.message : 'Xona yaratib bo\'lmadi.';
     }
   });
@@ -522,7 +523,7 @@
     const code = $('join-code').value.trim().toUpperCase();
     if (name.length < 2) return ($('home-error').textContent = 'Ism kamida 2 belgili bo\'lishi kerak.');
     if (code.length !== 6) return ($('home-error').textContent = 'Xona kodi 6 belgili bo\'lishi kerak.');
-    if (typeof Peer === 'undefined') return ($('home-error').textContent = 'Ovoz kutubxonasi yuklanmadi. Sahifani qayta yuklang.');
+    if (typeof mqtt === 'undefined') return ($('home-error').textContent = 'Aloqa kutubxonasi yuklanmadi. Sahifani qayta yuklang.');
     localStorage.setItem('mafia-name', name);
     $('home-error').textContent = 'Xonaga ulanish...';
     try {
@@ -530,6 +531,7 @@
       await net.join(code, name, id, equippedItem());
       roomCode = code;
     } catch (err) {
+      try { net.destroy(); } catch {}
       $('home-error').textContent = err && err.message ? err.message : 'Xonaga ulanib bo\'lmadi.';
     }
   });
@@ -636,10 +638,15 @@
     onMessage: handleMessage,
     onError: handleMessage,
     onHostGone: () => {
+      net.destroy();
       toast('Xona egasi offlayn. Yangi xona yarating.');
       showScreen('home');
       state = null;
     },
+  });
+
+  window.addEventListener('beforeunload', () => {
+    try { net.destroy(); } catch {}
   });
 
   const saved = localStorage.getItem('mafia-name') || '';
